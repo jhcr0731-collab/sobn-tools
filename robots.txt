@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://jhcr0731-collab.github.io/sobn-tools/sitemap.xml

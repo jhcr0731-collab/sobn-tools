@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PC가 느려졌을 때 (포맷 전 점검) | 소냥 PC 점검 도구함</title>
+<meta name="description" content="포맷하기 전에 병목이 CPU·메모리·디스크 중 어디인지 먼저 가립니다.">
+<link rel="canonical" href="https://jhcr0731-collab.github.io/sobn-tools/slow-pc.html">
+<meta property="og:title" content="PC가 느려졌을 때 (포맷 전 점검) | 소냥 PC 점검 도구함">
+<meta property="og:description" content="포맷하기 전에 병목이 CPU·메모리·디스크 중 어디인지 먼저 가립니다.">
+<meta property="og:type" content="article">
+<style>
+:root{--ink:#0f172a;--muted:#5b6478;--line:#e2e8f2;--bg:#f6f8fc;--card:#fff;--blue:#2d69fa;--blue-l:#eef3ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"Malgun Gothic","Apple SD Gothic Neo",sans-serif}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:760px;margin:0 auto;padding:28px 20px 64px}
+header.top{border-bottom:1px solid var(--line);background:#fff}
+header.top .wrap{padding:18px 20px}
+.brand{font-weight:800;font-size:18px;letter-spacing:-.02em}
+.brand span{color:var(--blue)}
+h1{font-size:26px;line-height:1.35;margin:18px 0 10px;letter-spacing:-.02em}
+h2{font-size:19px;margin:28px 0 10px}
+p.lead{color:var(--muted);margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:14px 0}
+.grid{display:grid;gap:12px;grid-template-columns:1fr}
+@media(min-width:700px){.grid{grid-template-columns:1fr 1fr}}
+a.tool{display:block;background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 18px;color:inherit}
+a.tool:hover{border-color:#c9d7f8;box-shadow:0 6px 18px rgba(45,105,250,.08);text-decoration:none}
+a.tool b{display:block;font-size:17px;margin-bottom:4px}
+a.tool span{color:var(--muted);font-size:14px}
+.check{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
+.check:last-of-type{border-bottom:0}
+.check input{width:20px;height:20px;margin-top:3px;flex:0 0 auto;accent-color:var(--blue)}
+.check small{display:block;color:var(--muted);font-size:13.5px;margin-top:2px}
+.bar{height:8px;background:#e8eefb;border-radius:99px;overflow:hidden;margin:14px 0 6px}
+.bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .2s}
+.result{font-size:15px;color:var(--muted)}
+.cta{background:var(--blue-l);border:1px solid #d3e0ff;border-radius:14px;padding:16px 18px;margin:22px 0}
+.cta b{display:block;margin-bottom:6px}
+.btn{display:inline-block;background:var(--blue);color:#fff;padding:11px 18px;border-radius:10px;font-weight:700;margin-top:8px}
+.btn:hover{text-decoration:none;filter:brightness(1.05)}
+footer{color:var(--muted);font-size:13px;border-top:1px solid var(--line);margin-top:36px;padding-top:16px}
+ul.plain{padding-left:18px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap"><a class="brand" href="./">소냥<span>PC 점검 도구함</span></a></div></header>
+<div class="wrap">
+
+<h1>PC가 느려졌을 때 (포맷 전 점검)</h1>
+<p class="lead">포맷하기 전에 병목이 CPU·메모리·디스크 중 어디인지 먼저 가립니다.</p>
+<div class="card">
+  <div class="check-list">
+  <label class="check"><input type="checkbox"><span>작업 관리자 → 성능에서 100%인 자원을 확인했다<small>원인마다 처방이 다릅니다.</small></span></label>
+<label class="check"><input type="checkbox"><span>시작 앱을 정리했다<small>설정 → 앱 → 시작 프로그램.</small></span></label>
+<label class="check"><input type="checkbox"><span>저장 공간이 10% 이상 남아 있다<small>공간이 없으면 어떤 최적화도 효과가 작습니다.</small></span></label>
+<label class="check"><input type="checkbox"><span>브라우저 탭·확장을 줄여 봤다<small>메모리 부족의 가장 흔한 원인입니다.</small></span></label>
+  </div>
+  <div class="bar"><i id="bar"></i></div>
+  <div class="result"><b id="score">0 / 4 확인함</b> · <span id="msg"></span></div>
+</div>
+<div class="cta">
+  <b>다음 단계가 필요하면</b>
+  <div>프리패치 폴더·레지스트리 클리너는 지우지 마세요. 체감 속도가 오히려 나빠질 수 있습니다.</div>
+  <a class="btn" href="https://sobn.tistory.com/591">화면 기준 전체 순서 보기</a>
+</div>
+<h2>같이 보면 좋은 글</h2>
+<ul class="plain">
+  <li><a href="https://sobn.tistory.com/591">PC가 느려졌을 때, 작업 관리자로 병목 찾는 순서</a></li>
+  <li><a href="https://sobn.tistory.com/322">윈도우 성능 최적화 방법</a></li><li><a href="https://sobn.tistory.com/611">SSD 수명·공간 확인</a></li>
+</ul>
+<p><a href="./">← 다른 점검 도구 보기</a></p>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "HowTo", "name": "PC가 느려졌을 때 (포맷 전 점검)", "description": "포맷하기 전에 병목이 CPU·메모리·디스크 중 어디인지 먼저 가립니다.", "step": [{"@type": "HowToStep", "position": 1, "text": "작업 관리자 → 성능에서 100%인 자원을 확인했다"}, {"@type": "HowToStep", "position": 2, "text": "시작 앱을 정리했다"}, {"@type": "HowToStep", "position": 3, "text": "저장 공간이 10% 이상 남아 있다"}, {"@type": "HowToStep", "position": 4, "text": "브라우저 탭·확장을 줄여 봤다"}]}</script>
+
+<footer>
+무료 도구입니다. 회원가입·설치 없이 브라우저에서만 동작하고, 체크한 내용은 이 브라우저에만 저장됩니다.<br>
+화면 메뉴 이름과 명령은 윈도우11(24H2~25H2) 기준으로 정리했습니다. 부품 고장·데이터 손상은 소프트웨어 점검으로 해결되지 않습니다.
+</footer>
+</div>
+<script>
+function initChecks(key){
+  var boxes=[].slice.call(document.querySelectorAll('input[type=checkbox]'));
+  var saved=JSON.parse(localStorage.getItem(key)||'[]');
+  boxes.forEach(function(b,i){
+    b.checked=!!saved[i];
+    b.addEventListener('change',function(){
+      localStorage.setItem(key,JSON.stringify(boxes.map(function(x){return x.checked})));
+      update();
+    });
+  });
+  function update(){
+    var n=boxes.filter(function(b){return b.checked}).length;
+    document.getElementById('bar').style.width=Math.round(n/boxes.length*100)+'%';
+    document.getElementById('score').textContent=n+' / '+boxes.length+' 확인함';
+    var msg=document.getElementById('msg');
+    if(n===boxes.length){msg.textContent='점검 항목을 모두 확인했습니다. 그래도 문제가 남아 있으면 아래 글의 다음 단계로 넘어가세요.';}
+    else if(n>=Math.ceil(boxes.length/2)){msg.textContent='절반 이상 확인했습니다. 남은 항목을 위에서부터 마저 보세요.';}
+    else {msg.textContent='위에서부터 하나씩 확인하세요. 한 번에 하나만 바꾸는 게 원인 찾기에 유리합니다.';}
+  }
+  update();
+}
+</script>
+</body></html>
