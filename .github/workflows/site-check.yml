@@ -1,0 +1,259 @@
+name: Site check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  site-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate HTML, internal links, sitemap and robots.txt
+        run: |
+          python3 - <<'PY'
+          import json
+          import sys
+          import xml.etree.ElementTree as ET
+          from html.parser import HTMLParser
+          from pathlib import Path
+          from urllib.parse import unquote, urlsplit
+
+          ROOT = Path(".").resolve()
+          SITE_BASE = "https://jhcr0731-collab.github.io/sobn-tools/"
+          PAGES = [
+              "index.html",
+              "blackscreen.html",
+              "boot.html",
+              "mic-camera.html",
+              "slow-pc.html",
+              "ssd.html",
+              "tpm.html",
+          ]
+          REQUIRED = PAGES + ["sitemap.xml", "robots.txt"]
+          VOID = {
+              "area", "base", "br", "col", "embed", "hr", "img", "input",
+              "link", "meta", "param", "source", "track", "wbr",
+          }
+          EXTERNAL_PREFIXES = ("http://", "https://", "//", "mailto:", "tel:", "javascript:", "data:")
+
+          errors = []
+
+
+          class PageParser(HTMLParser):
+              def __init__(self):
+                  super().__init__(convert_charrefs=True)
+                  self.stack = []
+                  self.links = []
+                  self.ids = set()
+                  self.jsonld = []
+                  self.meta = {
+                      "charset": False,
+                      "title": False,
+                      "description": False,
+                      "viewport": False,
+                      "canonical": False,
+                  }
+                  self.html_lang = None
+                  self._in_title = False
+                  self._in_jsonld = False
+                  self._jsonld_buf = []
+
+              def handle_starttag(self, tag, attrs):
+                  d = dict(attrs)
+                  if "id" in d:
+                      self.ids.add(d["id"])
+                  if tag == "html":
+                      self.html_lang = d.get("lang")
+                  if tag == "meta":
+                      if "charset" in d:
+                          self.meta["charset"] = True
+                      name = (d.get("name") or "").lower()
+                      if name == "description" and (d.get("content") or "").strip():
+                          self.meta["description"] = True
+                      if name == "viewport" and (d.get("content") or "").strip():
+                          self.meta["viewport"] = True
+                  if tag == "link" and (d.get("rel") or "").lower() == "canonical" and (d.get("href") or "").strip():
+                      self.meta["canonical"] = True
+                  if tag == "title":
+                      self._in_title = True
+                  if tag == "script" and (d.get("type") or "").lower() == "application/ld+json":
+                      self._in_jsonld = True
+                      self._jsonld_buf = []
+                  for attr in ("href", "src"):
+                      if attr in d:
+                          self.links.append((attr, d[attr]))
+                  if tag not in VOID:
+                      self.stack.append((tag, self.getpos()[0]))
+
+              def handle_startendtag(self, tag, attrs):
+                  d = dict(attrs)
+                  if "id" in d:
+                      self.ids.add(d["id"])
+                  if tag == "html":
+                      self.html_lang = d.get("lang")
+                  for attr in ("href", "src"):
+                      if attr in d:
+                          self.links.append((attr, d[attr]))
+
+              def handle_endtag(self, tag):
+                  if tag == "title":
+                      self._in_title = False
+                  if tag == "script" and self._in_jsonld:
+                      self._in_jsonld = False
+                      self.jsonld.append("".join(self._jsonld_buf))
+                      self._jsonld_buf = []
+                  if tag in VOID:
+                      return
+                  if not self.stack:
+                      errors.append(f"stray closing tag </{tag}>")
+                      return
+                  if self.stack[-1][0] == tag:
+                      self.stack.pop()
+                      return
+                  names = [t for t, _ in self.stack]
+                  if tag in names:
+                      idx = len(names) - 1 - names[::-1].index(tag)
+                      for t, line in self.stack[idx + 1:]:
+                          errors.append(f"unclosed <{t}> opened at line {line} (implicitly closed by </{tag}>)")
+                      del self.stack[idx:]
+                  else:
+                      errors.append(f"stray closing tag </{tag}>")
+
+              def handle_data(self, data):
+                  if self._in_title and data.strip():
+                      self.meta["title"] = True
+                  if self._in_jsonld:
+                      self._jsonld_buf.append(data)
+
+
+          def main():
+              # 1. Required files exist
+              for name in REQUIRED:
+                  p = ROOT / name
+                  if not p.is_file():
+                      errors.append(f"missing required file: {name}")
+                  elif p.stat().st_size == 0:
+                      errors.append(f"required file is empty: {name}")
+              if errors:
+                  report()
+                  return 1
+
+              # 2. Parse every HTML page
+              parsed = {}
+              for page in PAGES:
+                  text = (ROOT / page).read_text(encoding="utf-8")
+                  parser = PageParser()
+                  parser.feed(text)
+                  parser.close()
+                  if parser.stack:
+                      for t, line in parser.stack:
+                          errors.append(f"{page}: unclosed <{t}> opened at line {line}")
+                  if not text.lstrip().lower().startswith("<!doctype html>"):
+                      errors.append(f"{page}: missing <!doctype html>")
+                  if not parser.html_lang:
+                      errors.append(f"{page}: <html> is missing lang attribute")
+                  for key, ok in parser.meta.items():
+                      if not ok:
+                          errors.append(f"{page}: missing head metadata: {key}")
+                  for i, block in enumerate(parser.jsonld, 1):
+                      try:
+                          data = json.loads(block)
+                          if not isinstance(data, dict) or "@context" not in data:
+                              errors.append(f"{page}: JSON-LD block {i} has no @context")
+                      except json.JSONDecodeError as e:
+                          errors.append(f"{page}: JSON-LD block {i} is not valid JSON ({e})")
+                  parsed[page] = parser
+                  print(f"parsed {page}: {len(parser.ids)} ids, {len(parser.links)} links, {len(parser.jsonld)} JSON-LD block(s)")
+
+              # 3. Internal relative links resolve (+ fragment targets exist)
+              checked_links = 0
+              for page, parser in parsed.items():
+                  for attr, raw in parser.links:
+                      val = raw.strip()
+                      if not val:
+                          continue
+                      if val.lower().startswith(EXTERNAL_PREFIXES):
+                          continue
+                      checked_links += 1
+                      parts = urlsplit(val)
+                      path = unquote(parts.path)
+                      frag = unquote(parts.fragment)
+                      if path in ("", ".", "./"):
+                          target = page if path == "" else "index.html"
+                      else:
+                          target = path[2:] if path.startswith("./") else path.lstrip("/")
+                          if target == "" or target.endswith("/"):
+                              target += "index.html"
+                      resolved = (ROOT / target).resolve()
+                      if ROOT not in resolved.parents and resolved != ROOT:
+                          errors.append(f"{page}: link escapes the repository: {val}")
+                          continue
+                      if not resolved.is_file():
+                          errors.append(f"{page}: broken internal {attr}=\"{val}\" (no file: {target})")
+                          continue
+                      if frag:
+                          target_parser = parsed.get(target)
+                          if target_parser is None:
+                              errors.append(f"{page}: cannot verify fragment target in {target}: {val}")
+                          elif frag not in target_parser.ids:
+                              errors.append(f"{page}: missing anchor #{frag} in {target} ({val})")
+
+              # 4. sitemap.xml
+              try:
+                  sitemap = ET.parse(ROOT / "sitemap.xml").getroot()
+                  ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+                  locs = [(e.text or "").strip() for e in sitemap.findall(".//sm:url/sm:loc", ns)]
+              except ET.ParseError as e:
+                  errors.append(f"sitemap.xml is not valid XML ({e})")
+                  locs = []
+              if not locs:
+                  errors.append("sitemap.xml has no <loc> entries")
+              listed = set()
+              for loc in locs:
+                  if not loc.startswith(SITE_BASE):
+                      errors.append(f"sitemap.xml: URL outside the site base: {loc}")
+                      continue
+                  rel = loc[len(SITE_BASE):] or "index.html"
+                  if rel.endswith("/"):
+                      rel += "index.html"
+                  if not (ROOT / rel).is_file():
+                      errors.append(f"sitemap.xml: listed page does not exist: {loc}")
+                  listed.add(rel)
+              for page in PAGES:
+                  if page not in listed:
+                      errors.append(f"sitemap.xml: page is not listed: {page}")
+
+              # 5. robots.txt
+              robots = (ROOT / "robots.txt").read_text(encoding="utf-8")
+              sitemap_lines = [ln.strip() for ln in robots.splitlines() if ln.strip().lower().startswith("sitemap:")]
+              if not sitemap_lines:
+                  errors.append("robots.txt: no Sitemap: line")
+              elif sitemap_lines[0].split(":", 1)[1].strip() != SITE_BASE + "sitemap.xml":
+                  errors.append(f"robots.txt: unexpected sitemap URL: {sitemap_lines[0]}")
+
+              return report(checked_links, len(locs))
+
+
+          def report(checked_links=0, sitemap_urls=0):
+              if errors:
+                  print(f"\nFAILED: {len(errors)} problem(s) found", file=sys.stderr)
+                  for e in errors:
+                      print(f"  - {e}", file=sys.stderr)
+                  return 1
+              print(f"\nOK: {len(PAGES)} HTML pages parsed, {checked_links} internal links verified, "
+                    f"sitemap.xml ({sitemap_urls} URLs) and robots.txt present")
+              return 0
+
+
+          if __name__ == "__main__":
+              sys.exit(main())
+          PY
