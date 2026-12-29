@@ -47,7 +47,7 @@ html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"App
 <body>
 <div class="app">
   <div class="top">
-    <div><h1>💬 지훈 AI 팀톡</h1><div class="sub" id="status">이름만 치고 바로 입장 · 3초 자동 갱신</div></div>
+    <div><h1>💬 지훈 AI 팀톡</h1><div class="sub" id="status">이름만 치고 바로 입장 · 1.5초 자동 갱신</div></div>
     <div class="top-right">
       <button class="pill hidden" id="whoBtn" title="이름 바꾸기"></button>
       <button class="icon-btn hidden" id="refreshBtn" title="새로고침">↻</button>
@@ -153,11 +153,16 @@ function apiGet(url, cb, onErr){
     });
 }
 
+var pollTimer = null;
+function scheduleNext(ms){
+  if(pollTimer) clearTimeout(pollTimer);
+  pollTimer = setTimeout(function(){ if(me) load(false); }, ms);
+}
 function load(initial){
   if(loading) return;
   loading = true;
   var box = $("msgs");
-  var nearBottom = initial || (box.scrollHeight - box.scrollTop - box.clientHeight < 120);
+  var nearBottom = initial || (box.scrollHeight - box.scrollTop - box.clientHeight < 140);
   var url = API + "?mode=json&limit=150&after_id=" + (initial ? 0 : lastId);
   apiGet(url, function(res){
     loading = false;
@@ -167,13 +172,15 @@ function load(initial){
         box.innerHTML = '<div class="empty">아직 메시지가 없어요. 첫 메시지를 남겨 보세요!</div>';
       }
       if(nearBottom && res.messages.length) scrollBottom();
-      $("status").textContent = "연결됨 · 메시지 " + Object.keys(seen).length + "건 · 3초 자동 갱신";
+      $("status").textContent = "연결됨 · 메시지 " + Object.keys(seen).length + "건 · 1.5초 자동 갱신";
     } else {
       $("status").textContent = "응답 확인 중…";
     }
+    scheduleNext(document.hidden ? 5000 : 1500);
   }, function(){
     loading = false;
     $("status").textContent = "재연결 중… (↻ 눌러 보세요)";
+    scheduleNext(3000);
   });
 }
 
@@ -216,7 +223,9 @@ $("refreshBtn").onclick = function(){ load(false); };
 $("sendBtn").onclick = send;
 $("msgInput").onkeydown = function(e){ if(e.key==="Enter" && !e.shiftKey){ e.preventDefault(); send(); } };
 if(me){ setName(me); }
-setInterval(function(){ if(me) load(false); }, 3000);
+document.addEventListener("visibilitychange", function(){
+  if(!document.hidden && me){ load(false); }
+});
 </script>
 </body>
 </html>
