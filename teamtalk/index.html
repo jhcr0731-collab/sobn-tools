@@ -140,35 +140,17 @@ function scrollBottom(){
   box.scrollTop = box.scrollHeight;
 }
 
-function jsonp(url, cb, onErr){
-  var name = "_ttcb_" + Date.now() + "_" + Math.floor(Math.random()*1e6);
-  var sc = document.createElement("script");
-  var done = false;
-  var timer = setTimeout(function(){
-    if(done) return;
-    done = true;
-    cleanup();
-    if(onErr) onErr();
-  }, 12000);
-  function cleanup(){
-    clearTimeout(timer);
-    try { delete window[name]; } catch(e){ window[name] = undefined; }
-    if(sc.parentNode) sc.parentNode.removeChild(sc);
-  }
-  window[name] = function(res){
-    if(done) return;
-    done = true;
-    cleanup();
-    cb(res);
-  };
-  sc.onerror = function(){
-    if(done) return;
-    done = true;
-    cleanup();
-    if(onErr) onErr();
-  };
-  sc.src = url + (url.indexOf("?") >= 0 ? "&" : "?") + "callback=" + name + "&_t=" + Date.now();
-  document.head.appendChild(sc);
+function apiGet(url, cb, onErr){
+  var full = url + (url.indexOf("?") >= 0 ? "&" : "?") + "_t=" + Date.now();
+  fetch(full, { method: "GET", credentials: "omit", redirect: "follow", cache: "no-store" })
+    .then(function(r){ return r.text(); })
+    .then(function(t){
+      var j = JSON.parse(t);
+      cb(j);
+    })
+    .catch(function(){
+      if(onErr) onErr();
+    });
 }
 
 function load(initial){
@@ -177,7 +159,7 @@ function load(initial){
   var box = $("msgs");
   var nearBottom = initial || (box.scrollHeight - box.scrollTop - box.clientHeight < 120);
   var url = API + "?mode=json&limit=150&after_id=" + (initial ? 0 : lastId);
-  jsonp(url, function(res){
+  apiGet(url, function(res){
     loading = false;
     if(res && res.ok && res.messages){
       res.messages.forEach(addMsg);
@@ -200,37 +182,28 @@ function send(){
   if(!txt || !me) return;
   $("sendBtn").disabled = true;
   $("msgInput").value = "";
-  var url = API + "?mode=send&sender=" + encodeURIComponent(me) + "&message=" + encodeURIComponent(txt);
-  if(txt.length <= 1200){
-    jsonp(url, function(res){
+  fetch(API, {
+    method: "POST",
+    credentials: "omit",
+    redirect: "follow",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ sender: me, message: txt })
+  }).then(function(r){ return r.text(); })
+    .then(function(t){
       $("sendBtn").disabled = false;
-      if(res && res.ok){
-        addMsg({id:res.id, timestamp:res.timestamp, sender:res.sender, message:txt});
-        scrollBottom();
-      } else {
-        $("msgInput").value = txt;
-        $("status").textContent = "전송 실패 — 다시 시도해 주세요";
-      }
-    }, function(){
-      $("sendBtn").disabled = false;
-      $("msgInput").value = txt;
-      $("status").textContent = "전송 지연 — ↻ 눌러 확인해 주세요";
-    });
-  } else {
-    fetch(API, {
-      method: "POST",
-      mode: "no-cors",
-      headers: {"Content-Type": "text/plain;charset=utf-8"},
-      body: JSON.stringify({sender: me, message: txt})
-    }).then(function(){
-      $("sendBtn").disabled = false;
-      setTimeout(function(){ load(false); }, 800);
+      try {
+        var res = JSON.parse(t);
+        if(res && res.ok){
+          addMsg({ id: res.id, timestamp: res.timestamp, sender: res.sender, message: txt });
+          scrollBottom();
+          return;
+        }
+      } catch(e){}
+      setTimeout(function(){ load(false); }, 600);
     }).catch(function(){
       $("sendBtn").disabled = false;
-      $("msgInput").value = txt;
-      $("status").textContent = "전송 실패 — 다시 시도해 주세요";
+      setTimeout(function(){ load(false); }, 800);
     });
-  }
 }
 
 document.querySelectorAll(".chip").forEach(function(c){
